@@ -1,122 +1,114 @@
-<div style="display: flex; align-items: center; justify-content: center; padding: 20px; background-color: #1e1e2f; color: white; height: 150px;">
-    <h2>🎉 Transforming Remote Assessments with AI!!! 🎉</h2>
-</div>
+# Contributing to Guard AI
 
-# AI-Based Proctoring System for Secure Assessments 🔒
+Thanks for helping improve Guard AI, an open-source, AI-proctored exam platform. This guide covers how to set up the
+project, how changes are made and reviewed, and how the Social Winter of Code (SWoC) points work.
 
-## 📄 Provide Your Feedback or Participate
+## Getting set up
 
-We value your feedback! Please take a moment to fill out the Google Form and contribute to improving our project.
+Follow [Development setup](README.md#development-setup) in the README. In short:
 
-[📋 Google Form - Participate Now!](https://docs.google.com/forms/d/e/1FAIpQLSdqqOSG82asLvwYaL6YfR35y2m6t_x_j7SHeS3W4636mzM-oQ/viewform?usp=dialog)
+```bash
+# backend (FastAPI)
+cd backend
+python -m venv .venv && .venv/Scripts/activate      # macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+pip install --no-deps -r requirements-mediapipe.txt
+python scripts/download_models.py
+cp .env.example .env
+uvicorn app.main:app --reload --port 8000 --env-file .env
 
----
+# frontend (Next.js)
+cd main-web-vecel
+pnpm install
+cp .env.example .env.local
+pnpm dev
+```
 
-## 🌟 Overview
+## Making a change
 
-This project introduces a cutting-edge **AI-powered proctoring system** designed to maintain **fairness**, **security**, and **integrity** in remote assessments. By leveraging advanced machine learning techniques, this system redefines how online tests are monitored.
+1. Fork the repository and create a branch from `main` with a descriptive name, e.g. `fix/exam-timer-drift` or
+   `feat/question-bank`.
+2. Keep each pull request focused on one change. Open an issue first for larger features so the approach can be agreed.
+3. Add or update tests for behaviour you change. Backend tests live in `backend/tests/`.
+4. Run the same checks CI runs before pushing:
 
----
+   ```bash
+   # backend
+   cd backend
+   ruff check . && ruff format --check .
+   pytest -q
+   # optional: run against Postgres like CI does
+   TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/guardai_test pytest -q
 
-## 🚀 SWOC Program Overview
+   # frontend
+   cd main-web-vecel
+   pnpm lint && pnpm exec tsc --noEmit && pnpm build
+   ```
 
-**SWOC** (Social Winter of Code) is a mentorship and open-source contribution program aimed at helping contributors enhance their skills and gain experience while contributing to real-world projects. It focuses on four key components:
+5. Write commit messages in the imperative mood with a short summary line, e.g. `Fix duplicate exams in student list`,
+   and explain the why in the body when it isn't obvious.
+6. Open a pull request against `main`. Describe what changed, why, and how you tested it; include screenshots for UI
+   changes.
 
-### Strengths
-- **Mentorship**: SWOC provides a structured mentorship environment, allowing participants to learn from experienced open-source contributors and professionals.
-- **Skill Building**: It is an excellent opportunity to build real-world skills in open-source development, project management, and collaboration.
-- **Networking**: Participants can build connections within the open-source community and industry experts, enhancing career opportunities.
+CI runs lint, type checks, the backend tests on SQLite and Postgres, a Docker build with a smoke test, the production
+frontend build and CodeQL. A pull request is ready for review once CI is green.
 
-### Weaknesses
-- **Self-Motivation**: Since the program is self-driven, participants need to be proactive and self-motivated. The lack of structured timelines may be challenging for some.
-- **Time Commitment**: Contributing to open-source can require a significant time investment, which may be difficult for those juggling multiple commitments.
-- **Learning Curve**: Some technical tasks may have a steep learning curve, requiring participants to learn new tools or technologies outside their usual workflow.
+## Code guidelines
 
-### Opportunities
-- **Skill Enhancement**: Participants can work on advanced features, improve coding skills, and gain practical experience in AI and machine learning.
-- **Recognition**: Earn points, badges, and certificates by contributing to the project, gaining visibility within the SWOC community and beyond.
-- **Career Growth**: The program provides a great platform to showcase contributions, helping participants gain internships or job opportunities in the tech industry.
+- **Backend:** Python 3.12, async SQLAlchemy, formatted and linted with ruff (configuration in `backend/pyproject.toml`).
+  Keep database queries portable across SQLite and Postgres.
+- **Frontend:** TypeScript, Next.js App Router, Tailwind and the shared components in `components/app/kit.tsx`.
+  Follow the existing design tokens rather than hard-coded colours.
+- **Secrets:** never commit `.env` files or keys. New settings go into the relevant `.env.example` with a comment.
+- **Models:** any new model must be permissively licensed (no AGPL) and run on CPU.
 
----
+## Troubleshooting
 
-## 🔧 Development Setup
+- **Missing dependencies:** re-run the install commands above. MediaPipe is installed with `--no-deps` on purpose.
+- **AI engine shows "Starting…":** the models load in the background for a few seconds after the API starts; check that
+  `python scripts/download_models.py` completed.
+- More answers are in the [FAQ](FAQ.md).
 
-1. Fork the repository.
-2. Create a feature branch:
-    ```bash
-    git checkout -b feature-name
-    ```
-3. Commit your changes:
-    ```bash
-    git commit -m "Add your feature"
-    ```
-4. Push to the branch:
-    ```bash
-    git push origin feature-name
-    ```
-5. Open a pull request for review.
+## Social Winter of Code (SWoC)
 
-### Troubleshooting Common Issues
+Guard AI takes part in [Social Winter of Code](https://www.socialwinterofcode.com/project), a mentored open-source
+program. Merged contributions earn points by issue level:
 
-1. Dependencies missing? Use:
-    ```bash
-    cd backend && pip install -r requirements-dev.txt && pip install --no-deps -r requirements-mediapipe.txt
-    cd main-web-vecel && pnpm install                     # frontend
-    ```
-2. Facing runtime errors? Check the [FAQ.md](FAQ.md).
+| Level | Points |
+| --- | --- |
+| Beginner | 20 |
+| Intermediate | 30 |
+| Advanced | 40 |
 
----
+<p align="center">
+  <img src="images/points.png" alt="SWoC points by issue level" width="400"/>
+</p>
 
-## 🔧 Contribution Guide
+You can find the project on the [SWoC website](https://www.socialwinterofcode.com/project) and discuss it on the
+[SWoC Discord](https://discord.gg/wyeWZ2zP).
 
-Welcome to **Guard AI**! This guide will help you contribute effectively to the project. We are excited to have you here!
+<p align="center">
+  <img src="images/project.png" alt="Guard AI on the SWoC project list" width="400"/>
+</p>
 
-### Points are assigned based on:
+## Feedback
 
-- **Beginner Issues**: **20 points**
-- **Intermediate Issues**: **30 points**
-- **Advanced Issues**: **40 points**
+Suggestions are welcome through this
+[short feedback form](https://docs.google.com/forms/d/e/1FAIpQLSdqqOSG82asLvwYaL6YfR35y2m6t_x_j7SHeS3W4636mzM-oQ/viewform?usp=dialog).
 
-<div style="text-align: center;">
-    <img src="images/points.png" alt="Points Image" width="400px">
-</div>
----
+## Community
 
-## 🌍 Community
+- [Discord](https://discord.gg/pBasetQn)
+- [LinkedIn](https://www.linkedin.com/in/hitesh-kumar-aiml/)
+- [X (Twitter)](https://x.com/Hitesh_0003)
+- Maintainer email: [hiteshofficial0001@gmail.com](mailto:hiteshofficial0001@gmail.com)
 
-- 💬 Join our [Discord Server](https://discord.gg/pBasetQn)
-- 🔗 Connect on [LinkedIn](https://www.linkedin.com/in/hitesh-kumar-aiml/)
-- 🐦 Follow us on [Twitter](https://x.com/Hitesh_0003)
-- 📧 Contact maintainers: [hiteshofficial0001@gmail.com](mailto:hiteshofficial0001@gmail.com)
+<p align="center">
+  <img src="images/discord.png" alt="Guard AI Discord" width="400"/>
+</p>
 
-<div style="text-align: center;">
-    <img src="images/discord.png" alt="Discord Image" width="400px">
-</div>
----
-
-## 🧑‍🤝‍🧑 How to Find Our Project
-
-You can find this project on the **SWOC website** under the list of open-source projects, or you can also connect through our **Discord server**. Here's how:
-
-- **SWOC Website**: [Find Our Project Here](https://www.socialwinterofcode.com/project)
-- **Discord Server**: Join the discussion on our [SWOC Discord](https://discord.gg/wyeWZ2zP).
-
-<div style="text-align: center;">
-    <img src="images/project.png" alt="Project Overview Image" width="400px">
-</div>
-
----
-
-## 🌟 Contributors
-
-Thanks to these wonderful people:
+## Contributors
 
 <a href="https://github.com/Hiteshydv001/Guard-AI/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Hiteshydv001/Guard-AI" alt="Contributors" />
+  <img src="https://contrib.rocks/image?repo=Hiteshydv001/Guard-AI" alt="Contributors"/>
 </a>
-
----
-
-<div align="center">
-    Made with ❤️ by the **Guard AI Community**
-</div>
