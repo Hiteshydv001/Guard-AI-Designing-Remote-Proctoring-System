@@ -35,9 +35,11 @@ RULES = {
     "gaze_x_limit": 0.40,  # horizontal eye deviation from the calibrated baseline
     "gaze_down_limit": 0.30,  # downward eye deviation (phone or notes on the desk)
     "blink_max": 0.35,  # eye direction is unreliable while blinking
-    "no_face_s": 3.0,
+    "strong_yaw": 35.0,  # a turn this big is flagged on the first frame
+    "strong_pitch_down": 30.0,
+    "no_face_s": 2.0,
     "multi_face_s": 0.0,  # one frame is enough: people walking past are only briefly visible
-    "looking_away_s": 2.0,
+    "looking_away_s": 1.5,
     "gaze_away_s": 2.0,
     "head_moves": 4,
     "head_move_window_s": 30.0,
@@ -45,8 +47,10 @@ RULES = {
     "eye_move_window_s": 30.0,
     "object_frames": 2,  # consecutive checked frames for a low-confidence sighting
     "object_sure": {"cell phone": 0.50, "book": 0.60, "laptop": 0.65},  # one frame is enough above these
-    "voice_ratio": 0.30,  # share of the last interval that sounded like speech
+    "voice_ratio": 0.30,  # share of the last interval that sounded like speech (older clients)
     "voice_frames": 2,
+    "speech_s": 0.7,  # seconds of speech within one frame window that count as talking
+    "speech_s_two": 1.0,  # ... or across the last two windows
     "noise_level": 0.15,
     "noise_frames": 2,
     "loud_level": 0.06,  # older clients that only send a loudness level
@@ -92,6 +96,7 @@ class AnomalyTracker:
         self._identity_strikes = 0
         self._voice_streak = 0
         self._noise_streak = 0
+        self._speech_windows: deque[float] = deque(maxlen=2)
 
     # -- helpers --------------------------------------------------------------------------------
     def _sustained(self, key: str, active: bool, seconds: float, now: float) -> bool:
@@ -159,6 +164,7 @@ class AnomalyTracker:
         check_objects: bool = True,
         identity_score: float | None = None,
         voice: float | None = None,
+        speech_s: float | None = None,
     ) -> list[Event]:
         events: list[Event] = []
         prev, self.last = self.last, a
@@ -199,7 +205,12 @@ class AnomalyTracker:
 
         # Head.
         away = self.looking_away(a)
-        if self._sustained("away", away, RULES["looking_away_s"], now):
+        strong = away and (
+            abs((a.yaw or 0) - self.cal.yaw) >= RULES["strong_yaw"]
+            or (a.pitch or 0) - self.cal.pitch <= -RULES["strong_pitch_down"]
+        )
+        if self._sustained("away", away, RULES["looking_away_s"], now) or (strong and not self._fired.get("away")):
+            self._fired["away"] = True
             self._emit(
                 events,
                 now,
@@ -249,9 +260,25 @@ class AnomalyTracker:
         # Sound.
         if a.faces == 1:
             self._jaw.append(a.jaw_open)
+        # Any single frame can catch the mouth closed between words, so look at the last few frames.
         mouth_moving = (len(self._jaw) >= 3 and _std(self._jaw) > RULES["jaw_std"]) or (
-            a.faces == 1 and a.jaw_open > RULES["jaw_open"]
+            a.faces == 1 and bool(self._jaw) and max(self._jaw) > RULES["jaw_open"]
         )
+        if speech_s is not None:  # seconds of speech since the previous frame, whatever the frame spacing
+            self._speech_windows.append(speech_s)
+            talking = speech_s >= RULES["speech_s"] or sum(self._speech_windows) >= RULES["speech_s_two"]
+            self._voice_streak = self._voice_streak + 1 if talking else 0  # for flush()
+            if talking:
+                self._emit(events, now, self._speech_event(mouth_moving, audio_level, round(speech_s, 1), unit="s"))
+            noisy = speech_s < 0.3 and audio_level > RULES["noise_level"]
+            self._noise_streak = self._noise_streak + 1 if noisy else 0
+            if self._noise_streak == RULES["noise_frames"]:
+                self._emit(
+                    events,
+                    now,
+                    Event("background_noise", "low", "Loud noise near the microphone", {"level": round(audio_level, 3)}),
+                )
+            return events
         if voice is None:  # older clients: loudness only
             if self._sustained("loud", audio_level > RULES["loud_level"], RULES["talk_s"], now):
                 self._emit(events, now, self._speech_event(mouth_moving, audio_level, None))
@@ -270,8 +297,9 @@ class AnomalyTracker:
         return events
 
     @staticmethod
-    def _speech_event(mouth_moving: bool, level: float, voice: float | None) -> Event:
-        meta = {"level": round(level, 3), **({"voice": round(voice, 2)} if voice is not None else {})}
+    def _speech_event(mouth_moving: bool, level: float, voice: float | None, unit: str = "ratio") -> Event:
+        key = "speech_seconds" if unit == "s" else "voice"
+        meta = {"level": round(level, 3), **({key: round(voice, 2)} if voice is not None else {})}
         if mouth_moving:
             return Event("talking", "high", "Candidate appears to be talking", meta)
         return Event("background_voice", "medium", "Someone is speaking nearby", meta)

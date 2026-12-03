@@ -149,6 +149,7 @@ function ExamRoom() {
             final_image: finalImage,
             audio_level: sound?.level ?? 0,
             voice: sound ? sound.voice : null,
+            speech_ms: sound ? sound.speech_ms : null,
           },
         })
       );
@@ -182,6 +183,10 @@ function ExamRoom() {
 
   async function begin({ extendedDisplay }: { extendedDisplay: boolean }) {
     if (!detail) return;
+    // Fullscreen and audio must start right after the click (browsers only allow them during a user gesture),
+    // so do them before any network request.
+    if (detail.exam.settings.require_fullscreen) await enterFullscreen();
+    meterRef.current?.resume();
     // Questions are withheld by the server until the face check passes; fetch them now.
     try {
       const fresh = await api<AttemptDetail>(`/api/attempts/${attemptId}`);
@@ -195,8 +200,6 @@ function ExamRoom() {
       toast.error((e as Error).message);
       return;
     }
-    if (detail.exam.settings.require_fullscreen) await enterFullscreen();
-    meterRef.current?.resume();
     phaseRef.current = "exam";
     setPhase("exam");
     if (extendedDisplay) setTimeout(() => report("multiple_displays", "medium", "More than one display is connected"), 0);
@@ -221,7 +224,12 @@ function ExamRoom() {
             method: "POST",
             json: (() => {
               const sound = meterRef.current?.read();
-              return { image, audio_level: sound?.level ?? 0, voice: sound ? sound.voice : null };
+              return {
+                image,
+                audio_level: sound?.level ?? 0,
+                voice: sound ? sound.voice : null,
+                speech_ms: sound ? sound.speech_ms : null,
+              };
             })(),
           });
           if (stopped) return;
