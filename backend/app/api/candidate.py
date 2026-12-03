@@ -192,13 +192,16 @@ def _result(attempt: Attempt) -> dict:
 @router.get("/my/exams")
 async def my_exams(user: CurrentUser = Depends(require_candidate), db: AsyncSession = Depends(get_session)):
     """Exams assigned to the candidate through batch membership."""
+    # De-duplicate on ids in a subquery: SELECT DISTINCT over whole exam rows fails on Postgres because the
+    # JSON `settings` column has no equality operator (and an exam can reach a student through several batches).
+    assigned = (
+        select(ExamBatch.exam_id)
+        .join(BatchMember, BatchMember.batch_id == ExamBatch.batch_id)
+        .where(BatchMember.candidate_id == user.id)
+    )
     exams = (
         await db.scalars(
-            select(Exam)
-            .join(ExamBatch, ExamBatch.exam_id == Exam.id)
-            .join(BatchMember, BatchMember.batch_id == ExamBatch.batch_id)
-            .where(BatchMember.candidate_id == user.id, Exam.status.in_(["published", "closed"]))
-            .distinct()
+            select(Exam).where(Exam.id.in_(assigned), Exam.status.in_(["published", "closed"])).order_by(Exam.created_at.desc())
         )
     ).all()
     attempts = {a.exam_id: a for a in (await db.scalars(select(Attempt).where(Attempt.candidate_id == user.id))).all()}

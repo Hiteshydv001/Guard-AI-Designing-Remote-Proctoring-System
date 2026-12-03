@@ -19,6 +19,17 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Production runs on Postgres (Neon); SQLite alone misses dialect-only bugs such as DISTINCT over JSON.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: guardai
+          POSTGRES_PASSWORD: guardai
+          POSTGRES_DB: guardai_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U guardai" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -34,7 +45,11 @@ jobs:
         run: |
           ruff check app tests scripts
           ruff format --check app tests scripts
-      - name: Test
+      - name: Test (SQLite)
+        run: pytest -q
+      - name: Test (Postgres 16)
+        env:
+          TEST_DATABASE_URL: postgresql://guardai:guardai@localhost:5432/guardai_test
         run: pytest -q
 
   backend-image:

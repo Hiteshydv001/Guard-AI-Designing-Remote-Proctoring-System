@@ -1,11 +1,13 @@
-"""Test setup: SQLite + DEV_AUTH, Clerk replaced by an in-memory fake, ML disabled unless stubbed."""
+"""Test setup: SQLite (or TEST_DATABASE_URL) + DEV_AUTH, Clerk replaced by an in-memory fake, ML disabled unless stubbed."""
 
 import os
 import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="guardai-test-")
 os.environ.update(
-    DATABASE_URL=f"sqlite+aiosqlite:///{_tmp}/test.db",
+    # SQLite by default; CI also runs the suite against a real Postgres (TEST_DATABASE_URL) to catch
+    # dialect-only failures, e.g. DISTINCT over JSON columns.
+    DATABASE_URL=os.environ.get("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_tmp}/test.db",
     LOCAL_UPLOAD_DIR=f"{_tmp}/uploads",
     DEV_AUTH="true",
     ML_ENABLED="false",
