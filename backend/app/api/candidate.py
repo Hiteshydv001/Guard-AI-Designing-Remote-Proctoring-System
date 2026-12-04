@@ -509,6 +509,7 @@ async def frame(
         detect_objects,
         reference=ctx.reference if want_identity else None,
         voice=payload.voice if hearing else None,
+        speech_s=payload.speech_ms / 1000 if hearing and payload.speech_ms is not None else None,
     )
     if events:
         attempt = await db.get(Attempt, attempt_id)
@@ -586,6 +587,7 @@ async def _final_check(db: AsyncSession, attempt: Attempt, payload: SubmitIn) ->
         bool(settings.get("detect_objects", True)),
         reference=reference,
         voice=payload.voice if hearing else None,
+        speech_s=payload.speech_ms / 1000 if hearing and payload.speech_ms is not None else None,
         final=True,
     )
     evidence = encode_jpeg(img, quality=80)

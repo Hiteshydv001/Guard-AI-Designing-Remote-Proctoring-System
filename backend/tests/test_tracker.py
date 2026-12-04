@@ -116,3 +116,29 @@ def test_suspicious_cues_request_an_object_check():
 def test_cooldown_prevents_spam():
     seq = [frame(faces=0)] * 4 + [frame()] + [frame(faces=0)] * 4
     assert run(AnomalyTracker(), seq) == ["no_face"]  # second episode within the 10 s cooldown
+
+
+def test_big_head_turn_is_flagged_on_the_first_frame():
+    assert run(AnomalyTracker(), [frame(yaw=45.0)]) == ["looking_away"]
+    assert run(AnomalyTracker(), [frame(pitch=-35.0)]) == ["looking_away"]  # head down at a desk/phone
+    assert run(AnomalyTracker(), [frame(yaw=25.0)]) == []  # a smaller turn still needs to last 1.5 s
+
+
+def test_speech_seconds_work_at_any_frame_spacing():
+    # reading aloud: ~1 s of speech in each 1.5 s window -> flagged on the first frame
+    assert run(AnomalyTracker(), [frame()], speech_s=1.0, audio_level=0.03) == ["background_voice"]
+    # slow server, 5 s windows: still flagged
+    assert run(AnomalyTracker(), [frame()], step=5.0, speech_s=3.2, audio_level=0.03) == ["background_voice"]
+    # two short bursts in a row add up
+    t = AnomalyTracker()
+    assert [e.type for e in t.update(frame(), 0, speech_s=0.5)] == []
+    assert [e.type for e in t.update(frame(), 1.5, speech_s=0.6)] == ["background_voice"]
+    # a cough / a single word is not talking
+    assert run(AnomalyTracker(), [frame(), frame(), frame()], speech_s=0.2, audio_level=0.03) == []
+    # mouth moving at the same time -> the candidate is talking
+    moving = [frame(jaw_open=v) for v in (0.3, 0.0, 0.35)]
+    assert run(AnomalyTracker(), moving, speech_s=1.0, audio_level=0.03) == ["talking"]  # not also "voice nearby"
+
+
+def test_loud_non_speech_noise():
+    assert run(AnomalyTracker(), [frame()] * 3, speech_s=0.0, audio_level=0.4) == ["background_noise"]

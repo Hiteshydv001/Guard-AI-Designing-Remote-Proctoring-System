@@ -1,5 +1,5 @@
 /* Browser media helpers for the proctored exam room. All analysis happens on the server; the browser
- * only captures small JPEG frames and a scalar microphone level. */
+ * only captures small JPEG frames and a short microphone summary. */
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -44,14 +44,20 @@ export async function openMedia(wantAudio: boolean): Promise<{ stream: MediaStre
   return { stream, audio: false };
 }
 
-export type AudioReading = { level: number; voice: number };
+export type AudioReading = { level: number; voice: number; speech_ms: number; window_ms: number };
+
+const WINDOW_MS = 100;
+const FLOOR_WINDOWS = 100; // 10 s of history for the background level
 
 /**
  * Listens to the microphone in 100 ms windows and summarises everything since the last `read()`:
  *  - level: peak loudness (RMS, 0..1), so a short burst between two frame uploads isn't missed
- *  - voice: share of windows that sounded like speech, i.e. clearly above the room's own background
- *    level with most energy in the 300-3400 Hz voice band (fans and hum sit lower, clicks and hiss higher)
- * Only these two numbers leave the browser; no audio is recorded or uploaded.
+ *  - speech_ms: how long it sounded like someone speaking, i.e. clearly above the room's background level with most
+ *    energy in the voice band (250-4000 Hz; fans and hum sit lower, hiss higher)
+ *  - voice: speech_ms as a share of the interval (kept for older servers)
+ * The background level is the 10th percentile of the last 10 s, so it follows the room (a fan, traffic) but never
+ * "learns" a person's voice, and there is no fixed minimum loudness (quiet speech near a laptop mic still counts).
+ * Only these numbers leave the browser; no audio is recorded or uploaded.
  */
 export class AudioMeter {
   private ctx: AudioContext;
@@ -59,10 +65,11 @@ export class AudioMeter {
   private wave: Float32Array<ArrayBuffer>;
   private spectrum: Float32Array<ArrayBuffer>;
   private timer: ReturnType<typeof setInterval>;
+  private history: number[] = [];
   private peak = 0;
   private windows = 0;
   private speechWindows = 0;
-  private floor = 0.01; // adaptive background level
+  private since = performance.now();
   level = 0;
 
   constructor(stream: MediaStream) {
@@ -74,7 +81,13 @@ export class AudioMeter {
     this.wave = new Float32Array(this.analyser.fftSize);
     this.spectrum = new Float32Array(this.analyser.frequencyBinCount);
     src.connect(this.analyser);
-    this.timer = setInterval(() => this.sample(), 100);
+    this.timer = setInterval(() => this.sample(), WINDOW_MS);
+  }
+
+  private background(): number {
+    if (this.history.length < 5) return 0.002;
+    const sorted = [...this.history].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length * 0.1)];
   }
 
   private sample() {
@@ -85,22 +98,23 @@ export class AudioMeter {
     this.level = rms;
     if (rms > this.peak) this.peak = rms;
 
-    // Energy share in the speech band (spectrum is in dBFS; convert to power).
+    // Share of energy in the voice band (the spectrum is in dBFS; convert to power).
     this.analyser.getFloatFrequencyData(this.spectrum);
     const hzPerBin = this.ctx.sampleRate / this.analyser.fftSize;
     let band = 0;
     let total = 0;
     for (let i = 1; i < this.spectrum.length; i++) {
       const hz = i * hzPerBin;
-      if (hz < 80 || hz > 8000) continue;
+      if (hz < 70 || hz > 8000) continue;
       const power = 10 ** (this.spectrum[i] / 10);
       total += power;
-      if (hz >= 300 && hz <= 3400) band += power;
+      if (hz >= 250 && hz <= 4000) band += power;
     }
-    const voiced = total > 0 && band / total > 0.6 && rms > Math.max(0.02, this.floor * 2.5);
+    const floor = this.background();
+    const voiced = total > 0 && band / total > 0.5 && rms > Math.max(0.004, floor * 3);
 
-    // Track the background: drop quickly to quieter levels, creep up slowly (so speech doesn't become "background").
-    this.floor = rms < this.floor ? 0.8 * this.floor + 0.2 * rms : this.floor + 0.0005;
+    this.history.push(rms);
+    if (this.history.length > FLOOR_WINDOWS) this.history.shift();
     this.windows++;
     if (voiced) this.speechWindows++;
   }
@@ -111,13 +125,18 @@ export class AudioMeter {
 
   /** Summary since the previous read. */
   read(): AudioReading {
+    const now = performance.now();
+    const window_ms = Math.round(now - this.since);
     const out = {
       level: Math.round(this.peak * 1000) / 1000,
       voice: this.windows ? Math.round((this.speechWindows / this.windows) * 100) / 100 : 0,
+      speech_ms: this.speechWindows * WINDOW_MS,
+      window_ms,
     };
     this.peak = 0;
     this.windows = 0;
     this.speechWindows = 0;
+    this.since = now;
     return out;
   }
 

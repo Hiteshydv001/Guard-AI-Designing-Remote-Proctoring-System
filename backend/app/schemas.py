@@ -119,6 +119,7 @@ class SubmitIn(AnswersIn):
     final_image: str | None = Field(default=None, max_length=800_000)
     audio_level: float = Field(default=0, ge=0, le=1)
     voice: float | None = Field(default=None, ge=0, le=1)
+    speech_ms: int | None = Field(default=None, ge=0, le=60_000)
 
 
 class FrameIn(BaseModel):
@@ -126,6 +127,8 @@ class FrameIn(BaseModel):
     audio_level: float = Field(default=0, ge=0, le=1)
     # Share of the interval since the last frame that sounded like speech (browser voice detector).
     voice: float | None = Field(default=None, ge=0, le=1)
+    # Milliseconds of speech since the previous frame (newer clients; independent of frame spacing).
+    speech_ms: int | None = Field(default=None, ge=0, le=60_000)
 
 
 class PhotoIn(BaseModel):
