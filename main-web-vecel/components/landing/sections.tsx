@@ -216,8 +216,9 @@ export function Footer() {
           <span className="text-sm text-muted-foreground">· Open-source AI proctoring</span>
         </div>
         <div className="flex items-center gap-4 text-sm text-muted-foreground sm:ml-auto">
-          <a href="#features" className="hover:text-foreground">Features</a>
-          <a href="#faq" className="hover:text-foreground">FAQ</a>
+          <Link href="/#features" className="hover:text-foreground">Features</Link>
+          <Link href="/#faq" className="hover:text-foreground">FAQ</Link>
+          <Link href="/stats" className="hover:text-foreground">Stats</Link>
           <a
             href="https://github.com/Hiteshydv001/Guard-AI-Designing-Remote-Proctoring-System"
             target="_blank"

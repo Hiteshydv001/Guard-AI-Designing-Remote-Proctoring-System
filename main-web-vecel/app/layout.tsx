@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Inter_Tight, JetBrains_Mono } from "next/font/google";
+import Script from "next/script";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,11 @@ import { ThemeProvider } from "@/components/layout/theme-provider";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-sans", display: "swap", adjustFontFallback: false });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap", adjustFontFallback: false });
+
+// Cloudflare Web Analytics: cookie-free page-view counting. The site token is public by design. Production builds
+// only, so local development neither pollutes the stats nor fails Cloudflare's origin check.
+const CF_BEACON_TOKEN =
+  process.env.NODE_ENV === "production" ? process.env.NEXT_PUBLIC_CF_BEACON_TOKEN || "8a89bc594a7f4d00b1c84524d47b3505" : "";
 
 export const metadata: Metadata = {
   title: { default: "Guard AI — AI-proctored online exams", template: "%s · Guard AI" },
@@ -48,6 +54,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               }}
             />
           </ThemeProvider>
+          {CF_BEACON_TOKEN && (
+            <Script
+              src="https://static.cloudflareinsights.com/beacon.min.js"
+              data-cf-beacon={JSON.stringify({ token: CF_BEACON_TOKEN })}
+              strategy="afterInteractive"
+            />
+          )}
         </body>
       </html>
     </ClerkProvider>
