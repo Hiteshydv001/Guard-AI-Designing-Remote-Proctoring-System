@@ -87,6 +87,57 @@ export function ActivityChart({ data, height = 240 }: { data: { date: string; at
   );
 }
 
+/** Up to two same-unit series per day on one axis, with a legend that also states each series' total. */
+export function TrendChart({
+  data,
+  series,
+  height = 260,
+}: {
+  data: Record<string, string | number>[];
+  series: { key: string; name: string; total?: number }[];
+  height?: number;
+}) {
+  const colors = ["var(--viz-1)", "var(--viz-2)"];
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-4 text-xs text-muted-foreground" aria-label="Legend">
+        {series.map((s, i) => (
+          <span key={s.key} className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 rounded-full" style={{ background: colors[i] }} />
+            {s.name}
+            {s.total !== undefined && <span className="tabular font-medium text-foreground">· {s.total.toLocaleString("en-US")}</span>}
+          </span>
+        ))}
+      </div>
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+            <CartesianGrid stroke="var(--viz-grid)" vertical={false} />
+            <XAxis dataKey="date" tickFormatter={shortDate} {...AXIS} minTickGap={24} />
+            <YAxis allowDecimals={false} {...AXIS} width={44} />
+            <Tooltip
+              content={<ChartTooltip labelFormat={shortDate} />}
+              cursor={{ stroke: "var(--viz-axis)", strokeWidth: 1, strokeDasharray: "3 3" }}
+            />
+            {series.map((s, i) => (
+              <Line
+                key={s.key}
+                type="monotone"
+                dataKey={s.key}
+                name={s.name}
+                stroke={colors[i]}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
 /** Single-series vertical bars (e.g. score distribution). */
 export function ColumnChart({
   data,
